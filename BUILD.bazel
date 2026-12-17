@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+kernel_module(
+    name = "bt_modules",
+    srcs = glob(
+        [
+            "Kbuild",
+            "Makefile",
+            "include/**",
+            "pwr/**",
+            "slimbus/**",
+        ],
+        exclude = ["dt/**"],
+    ) + [
+        "//vendor/qcom/opensource/platform-drivers:conn_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+        "//vendor/qcom/opensource/wlan/platform:headers",
+    ],
+    outs = [
+        "pwr/btpower.ko",
+        "slimbus/bt_fm_slim.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/qcom/opensource/platform-drivers:clk-qcom",
+        "//vendor/qcom/opensource/platform-drivers:pinctrl-msm",
+        "//vendor/qcom/opensource/platform-drivers:qcom-dma-heaps",
+        "//vendor/qcom/opensource/platform-drivers:qcom_rpmh",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+        "//vendor/qcom/opensource/wlan/platform:wlan_platform_modules",
+    ],
+)
