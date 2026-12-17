@@ -540,3 +540,5 @@ void btfm_slim_unregister_hwep(void)
 
 MODULE_DESCRIPTION("BTFM Slimbus driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

@@ -1228,11 +1228,33 @@ static void bt_power_pdc_init_params (struct btpower_platform_data *pdata)
 	}
 }
 
+static int bt_power_read_device_type(struct platform_device *pdev)
+{
+	int gpio;
+	unsigned int value;
+
+	if (!of_find_property(pdev->dev.of_node, WLAN_SW_CTRL_GPIO, NULL))
+		return -EINVAL;
+
+	/* The stored GPIO is unsigned: check errors before assigning to it. */
+	gpio = of_get_named_gpio(pdev->dev.of_node, WLAN_SW_CTRL_GPIO, 0);
+	if (gpio < 0)
+		return gpio;
+
+	bt_power_pdata->wlan_sw_ctrl_gpio = gpio;
+	value = gpio_get_value(gpio);
+	bt_power_pdata->bt_device_type = cnss_utils_update_device_type(value ?
+			CNSS_HSP_DEVICE_TYPE : CNSS_HMT_DEVICE_TYPE);
+	pr_info("%s: WLAN_SW_CNTRL_GPIO=%d value=%u device_type=%d\n",
+		__func__, gpio, value, bt_power_pdata->bt_device_type);
+	return 0;
+}
+
 static int bt_power_probe(struct platform_device *pdev)
 {
 	int ret = 0;
-	unsigned int gpio_value;
 	int itr;
+	struct device_node *root_node = pdev->dev.of_node;
 
 	pr_debug("%s\n", __func__);
 
@@ -1249,25 +1271,11 @@ static int bt_power_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	bt_power_pdata->pdev = pdev;
-        bt_power_pdata->is_converged_dt = bt_is_converged_dt(pdev);
+	bt_power_pdata->is_converged_dt = bt_is_converged_dt(pdev);
 	if (bt_power_pdata->is_converged_dt) {
-		if (of_find_property(pdev->dev.of_node, WLAN_SW_CTRL_GPIO, NULL)) {
-			bt_power_pdata->wlan_sw_ctrl_gpio =
-				of_get_named_gpio(pdev->dev.of_node, WLAN_SW_CTRL_GPIO,0);
-			pr_debug("WLAN Switch control GPIO: %d\n",
-					bt_power_pdata->wlan_sw_ctrl_gpio);
-		} else {
-			bt_power_pdata->wlan_sw_ctrl_gpio = -EINVAL;
-		}
-		gpio_value = gpio_get_value(bt_power_pdata->wlan_sw_ctrl_gpio);
-		pr_info("%s:WLAN_SW_CNTRL_GPIO value= %d\n", __func__, gpio_value);
-		if(gpio_value) {
-			bt_power_pdata->bt_device_type =
-				cnss_utils_update_device_type(CNSS_HSP_DEVICE_TYPE);
-		} else {
-			bt_power_pdata->bt_device_type =
-				cnss_utils_update_device_type(CNSS_HMT_DEVICE_TYPE);
-		}
+		ret = bt_power_read_device_type(pdev);
+		if (ret)
+			goto free_pdata;
 	}
 	ret = perisec_cnss_bt_hw_disable_check(bt_power_pdata);
 	if (pdev->dev.of_node) {
@@ -1291,9 +1299,11 @@ static int bt_power_probe(struct platform_device *pdev)
 		pwr_state = 0;
 	} else {
 		pr_err("%s: Failed to get platform data\n", __func__);
+		ret = -EINVAL;
 		goto free_pdata;
 	}
-	if (btpower_rfkill_probe(pdev) < 0)
+	ret = btpower_rfkill_probe(pdev);
+	if (ret < 0)
 		goto free_pdata;
         bt_power_pdc_init_params(bt_power_pdata);
 	btpower_aop_mbox_init(bt_power_pdata);
@@ -1302,11 +1312,18 @@ static int bt_power_probe(struct platform_device *pdev)
 	return 0;
 
 free_pdata:
+	if (pdev->dev.of_node != root_node) {
+		of_node_put(pdev->dev.of_node);
+		pdev->dev.of_node = root_node;
+	}
+	if (pdev->dev.platform_data == bt_power_pdata)
+		pdev->dev.platform_data = NULL;
 	kfree(bt_power_pdata);
+	bt_power_pdata = NULL;
 	return ret;
 }
 
-static int bt_power_remove(struct platform_device *pdev)
+static void bt_power_remove(struct platform_device *pdev)
 {
 	dev_dbg(&pdev->dev, "%s\n", __func__);
 
@@ -1315,8 +1332,9 @@ static int bt_power_remove(struct platform_device *pdev)
 	bt_power_vreg_put();
 
 	kfree(bt_power_pdata);
+	bt_power_pdata = NULL;
 
-	return 0;
+	return;
 }
 
 int btpower_register_slimdev(struct device *dev)
@@ -1567,7 +1585,7 @@ static int __init btpower_init(void)
 		goto chrdev_err;
 	}
 
-	bt_class = class_create(THIS_MODULE, "bt-dev");
+	bt_class = class_create("bt-dev");
 	if (IS_ERR(bt_class)) {
 		pr_err("%s: coudn't create class\n", __func__);
 		ret = -1;
@@ -1737,3 +1755,5 @@ MODULE_DESCRIPTION("MSM Bluetooth power control driver");
 
 module_init(btpower_init);
 module_exit(btpower_exit);
+
+MODULE_IMPORT_NS("DMA_BUF");

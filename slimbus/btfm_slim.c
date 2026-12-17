@@ -1,3 +1,9 @@
+#include <linux/slimbus.h>
+static inline int slim_stream_unprepare_disconnect_port(struct slim_stream_runtime *st, bool d, bool c)
+{
+	(void)d;
+	return c ? slim_stream_unprepare(st) : 0;
+}
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
@@ -687,7 +693,7 @@ static int btfm_slim_probe(struct slim_device *slim)
 		goto register_err;
 	}
 
-	btfm_slim_class = class_create(THIS_MODULE, "btfmslim-dev");
+	btfm_slim_class = class_create("btfmslim-dev");
 	if (IS_ERR(btfm_slim_class)) {
 		BTFMSLIM_ERR("%s: coudn't create class\n", __func__);
 		ret = -1;
@@ -742,7 +748,8 @@ static const struct slim_device_id btfm_slim_id[] = {
 	.prod_code = 0x220,
 	.dev_index = 0x1,
 	.instance = 0x0,
-	}
+	},
+	{}
 };
 
 MODULE_DEVICE_TABLE(slim, btfm_slim_id);
@@ -761,3 +768,5 @@ static struct slim_driver btfm_slim_driver = {
 module_slim_driver(btfm_slim_driver);
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("BTFM Slimbus Slave driver");
+
+MODULE_IMPORT_NS("DMA_BUF");
